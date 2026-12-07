@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El misterio de la fotosíntesis</title>
+<style>
+:root{--ink:#294337;--green:#55775c;--pale:#f5f0df;--cream:#fffaf0;--gold:#c69a50;--line:#c8c0a7;--red:#a84d4d}
+*{box-sizing:border-box}body{margin:0;background:#e9eddf;color:var(--ink);font-family:Georgia,serif}
+button,input,select{font:inherit}button{border:0;border-radius:12px;padding:11px 15px;background:var(--green);color:white;cursor:pointer;font-weight:bold}button:disabled{opacity:.45;cursor:not-allowed}
+input,select{padding:11px;border:1px solid var(--line);border-radius:10px;background:white;color:var(--ink);max-width:100%}
+header{padding:18px;text-align:center;background:linear-gradient(120deg,#dce8d5,#f7efd9);border-bottom:3px solid #a6b995}
+h1{margin:4px;font-size:clamp(24px,4vw,38px)}header p{margin:6px}
+main{max-width:1250px;margin:auto;padding:16px}
+.panel{background:var(--cream);border:2px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 4px 12px #304b3010;margin-bottom:14px}
+.hidden{display:none!important}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.muted{color:#6e786b;font-size:.92rem}.tag{display:inline-block;padding:4px 9px;border-radius:20px;background:#e5eddd;font-size:.85rem}
+#gameLayout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px}
+#map{display:grid;grid-template-columns:repeat(13,minmax(22px,1fr));gap:4px;background:#d6ddc9;padding:10px;border-radius:15px;border:2px solid #a6b995}
+.tile{min-height:37px;border-radius:7px;background:#e6eadc;border:1px solid #c5cfb9;display:flex;align-items:center;justify-content:center;font-size:12px;position:relative;cursor:pointer}
+.tile.wall{background:#aab99d;border-color:#9aaa8d;cursor:default}.tile.path{background:#fff7e5}.tile.room{background:#e6d9bc;border:2px solid #bda77c;font-weight:bold;min-height:54px}.tile.center{background:#d5e4cc;border:2px solid #89a77e}
+.tile.selected{outline:3px solid var(--gold)}.token{display:inline-flex;align-items:center;justify-content:center;border-radius:50%;width:25px;height:25px;background:white;border:2px solid var(--green);font-size:15px;margin:1px}
+#mapLegend{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.side h3{margin:5px 0 10px}.player{padding:8px;border-bottom:1px solid #e3ddca}.player.active{background:#e4efdc;border-radius:9px}.small{font-size:.88rem}.card{padding:9px;border:1px solid var(--line);border-radius:10px;background:#fffdf6;margin:5px 0}.host{background:#e9e2f0;border-color:#c9b9d6}.warn{color:var(--red);font-weight:bold}.good{color:#34734a;font-weight:bold}
+#feed{max-height:190px;overflow:auto}.dice{font-size:40px;text-align:center;padding:4px}
+@media(max-width:850px){#gameLayout{grid-template-columns:1fr}#map{gap:2px;padding:5px}.tile{min-height:29px;font-size:9px}.tile.room{min-height:43px}.token{width:20px;height:20px;font-size:12px}}
+</style>
+</head>
+<body>
+<header><h1>🌿 El misterio de la fotosíntesis 🌿</h1><p>Una aventura de investigación en el laboratorio botánico</p></header>
+<main>
+<section id="setup" class="panel">
+<h2>Entrar al centro de investigación</h2>
+<div class="grid">
+<div class="card"><h3>Crear partida (anfitriona)</h3><input id="hostName" placeholder="Nombre de la Maestra de la Ciencia"><button id="createBtn">Crear sala</button><p class="muted">La anfitriona dirige la partida y puede consultar la solución secreta.</p></div>
+<div class="card"><h3>Unirse como investigador</h3><input id="playerName" placeholder="Tu nombre"><input id="roomCode" placeholder="Código de sala" maxlength="6"><button id="joinBtn">Unirme</button></div>
+</div>
+<p id="setupMsg" class="muted"></p>
+</section>
+
+<section id="lobby" class="panel hidden">
+<div class="row"><h2>Sala <span id="codeLabel"></span></h2><span class="tag" id="lobbyStatus">Esperando investigadores</span></div>
+<p>Comparte este código con los demás jugadores. Se necesitan de 2 a 6 investigadores.</p>
+<div id="lobbyPlayers"></div>
+<div class="row"><button id="startBtn" class="hidden">Repartir cartas e iniciar</button><button id="leaveBtn" style="background:#8d7770">Salir de la sala</button></div>
+<p id="lobbyMsg" class="muted"></p>
+</section>
+
+<section id="game" class="hidden">
+<div class="panel row" style="justify-content:space-between"><div><strong>Maestra de la Ciencia:</strong> <span id="hostStatus">Supervisando la investigación</span></div><div><strong>Código:</strong> <span id="gameCode"></span></div></div>
+<div id="gameLayout">
+<div>
+<div class="panel"><div class="row" style="justify-content:space-between"><h2>Mapa del centro</h2><span class="tag">Vista superior · pasillos conectados</span></div><div id="map"></div><div id="mapLegend" class="muted">🚪 Las habitaciones se conectan por pasillos. Selecciona una casilla alcanzable después de tirar.</div></div>
+<div class="panel"><h3>Turno y pregunta</h3><p id="turnText"></p><div id="questionBox" class="card"><p id="questionText"></p><div id="answers" class="grid"></div><p id="questionFeedback" class="muted"></p></div>
+<div id="movementBox" class="hidden"><div class="row"><div class="dice" id="diceFace">🎲</div><button id="rollBtn">Tirar dado</button><span id="moveInfo"></span></div><p class="muted">Solo hay un lanzamiento por turno. Si no alcanzas una habitación, te quedas en la casilla donde termine tu movimiento.</p></div>
+<div id="suggestBox" class="hidden card"><h3>Haz una teoría en esta habitación</h3><div class="row"><select id="suspectPick"></select><select id="itemPick"></select><button id="suggestBtn">Presentar teoría</button></div><p class="muted">La habitación se toma de tu ubicación actual.</p></div>
+<div id="accuseBox" class="card"><h3>Acusación final</h3><div class="row"><select id="accuseSuspect"></select><select id="accuseRoom"></select><select id="accuseItem"></select><button id="accuseBtn" style="background:#9a5550">Acusar</button></div><p class="muted">Una acusación incorrecta te impide volver a acusar, pero puedes seguir ayudando con teorías.</p></div>
+</div>
+</div>
+<aside>
+<div class="panel side"><h3>Investigadores</h3><div id="playersList"></div></div>
+<div class="panel side"><h3>Mis cartas</h3><div id="myCards" class="small"></div></div>
+<div class="panel side"><h3>Pistas y registro</h3><div id="clues" class="small"></div><div id="feed" class="small"></div></div>
+<div class="panel side host"><h3>Panel de la Maestra</h3><div id="hostPanel" class="small">Panel de supervisión.</div></div>
+</aside>
+</div>
+</section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// 1) Pega aquí la configuración de tu proyecto Firebase (Configuración del proyecto > Tus apps > SDK).
+const firebaseConfig = {
+  apiKey: "PEGA_AQUI_TU_API_KEY",
+  authDomain: "TU_PROYECTO.firebaseapp.com",
+  databaseURL: "https://TU_PROYECTO-default-rtdb.firebaseio.com",
+  projectId: "TU_PROYECTO",
+  appId: "PEGA_AQUI_TU_APP_ID"
+};
+
+const suspects=["Dr. Clorofila","Señorita Luz","Profesor Agua","Don Carbono","Doctora Glucosa","Señor Cloroplasto"];
+const rooms=["Invernadero","Laboratorio","Almacén","Jardín experimental","Sala de microscopios","Cámara de cultivo"];
+const items=["Lámpara solar","Gotero","Filtro de aire","Tijeras de laboratorio","Frasco opaco","Llave de calibración"];
+const portraits=["🌿","☀️","💧","🫧","🍃","🧪"];
+const questions=[
+["¿Qué pigmento capta principalmente la energía luminosa?","Clorofila","Glucosa","Oxígeno","Clorofila"],
+["¿En qué orgánulo ocurre la fotosíntesis?","Mitocondria","Cloroplasto","Núcleo","Cloroplasto"],
+["¿Qué gas absorben las plantas durante la fotosíntesis?","Oxígeno","Nitrógeno","Dióxido de carbono","Dióxido de carbono"],
+["¿Qué gas se libera como producto de la fotosíntesis?","Oxígeno","Dióxido de carbono","Hidrógeno","Oxígeno"],
+["¿Qué fuente de energía utiliza la fotosíntesis?","Viento","Luz solar","Calor del suelo","Luz solar"],
+["¿Qué sustancia se forma y almacena energía química?","Glucosa","Agua","Sales minerales","Glucosa"],
+["¿Por dónde absorbe principalmente agua la planta?","Hojas","Raíces","Flores","Raíces"],
+["¿En qué estructura de la hoja ocurre el intercambio gaseoso?","Estomas","Pétalos","Semillas","Estomas"],
+["¿Qué proceso transforma energía luminosa en energía química?","Respiración","Fotosíntesis","Fermentación","Fotosíntesis"],
+["¿Qué necesitan las plantas además de agua y dióxido de carbono?","Luz","Arena","Azúcar del suelo","Luz"],
+["¿Cuál es la fórmula general simplificada de la fotosíntesis?","CO₂ + H₂O + luz → glucosa + O₂","O₂ + glucosa → luz","Agua → nitrógeno","CO₂ + O₂ → agua","CO₂ + H₂O + luz → glucosa + O₂"],
+["¿Qué parte de la planta suele captar la mayor cantidad de luz?","Raíz","Hoja","Tallo subterráneo","Hoja"],
+["¿Cómo se llaman las membranas internas del cloroplasto?","Tilacoides","Vacuolas","Ribosomas","Tilacoides"],
+["¿Qué elemento forma parte de la molécula de clorofila en su centro?","Hierro","Magnesio","Sodio","Magnesio"]
+];
+let app,db,uid,roomCode,isHost=false,roomRef,publicState={},myHand=[],hostBusy=false,unsubscribe=null,rollValue=0,reachable=[],hostListenerStarted=false;
+const $=id=>document.getElementById(id);
+function msg(id,t){$(id).textContent=t}
+function show(id,on=true){$(id).classList.toggle("hidden",!on)}
+function shuffle(a){return [...a].sort(()=>Math.random()-.5)}
+function safe(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function initFirebase(){
+ if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+ app=firebase.app();db=firebase.database();
+ return firebase.auth().signInAnonymously().then(c=>{uid=c.user.uid});
+}
+function configReady(){return !firebaseConfig.apiKey.includes("PEGA_")&&!firebaseConfig.projectId.includes("TU_")}
+function newCode(){return Math.random().toString(36).slice(2,8).toUpperCase()}
+async function ready(){if(!configReady()){msg("setupMsg","Primero pega la configuración de Firebase en el código.");return false}try{if(!uid)await initFirebase();return true}catch(e){msg("setupMsg","Firebase no pudo iniciar: "+e.message);return false}}
+function listen(){
+ if(unsubscribe)roomRef.off("value",unsubscribe);
+ unsubscribe=s=>{if(!s.exists()){msg("setupMsg","La sala ya no existe.");return}const data=s.val();publicState=data.public||{};render(data)};
+ roomRef.on("value",unsubscribe);
+}
+$("createBtn").onclick=async()=>{
+ if(!await ready())return;const name=$("hostName").value.trim()||"Maestra de la Ciencia";roomCode=newCode();roomRef=db.ref("rooms/"+roomCode);
+ const data={public:{status:"waiting",host:uid,hostName:name,createdAt:Date.now(),players:{[uid]:{name,host:true,joinedAt:Date.now(),character:"🧑‍🔬"}}},secret:null,privateHands:{},requests:{},results:{},log:[]};
+ try{await roomRef.set(data);isHost=true;enter()}catch(e){msg("setupMsg","No se pudo crear la sala: "+e.message)}
+};
+$("joinBtn").onclick=async()=>{
+ if(!await ready())return;const name=$("playerName").value.trim()||"Investigador";roomCode=$("roomCode").value.trim().toUpperCase();if(!roomCode){msg("setupMsg","Escribe el código de sala.");return}
+ roomRef=db.ref("rooms/"+roomCode);
+ try{const s=await roomRef.get();if(!s.exists()||s.val().public.status!=="waiting")throw Error("La sala no existe o ya comenzó.");const players=s.val().public.players||{};if(Object.keys(players).length>=7)throw Error("La sala está llena.");await roomRef.child("public/players/"+uid).set({name,host:false,joinedAt:Date.now(),character:"🧑‍🔬"});isHost=false;enter()}catch(e){msg("setupMsg",e.message)}
+};
+function enter(){show("setup",false);show("lobby");$("codeLabel").textContent=roomCode;$("gameCode").textContent=roomCode;listen()}
+$("leaveBtn").onclick=()=>location.reload();
+function render(data){
+ const p=data.public||{},players=p.players||{};if(p.status==="waiting"){show("lobby");show("game",false);$("lobbyPlayers").innerHTML=Object.values(players).map(x=>`<div class="player">${x.host?"👩‍🔬":"🧑‍🔬"} ${safe(x.name)} ${x.host?"· Anfitriona":""}</div>`).join("");show("startBtn",isHost);msg("lobbyMsg",Object.keys(players).length<3?"Se necesitan al menos 2 investigadores además de la anfitriona.":"Listos para comenzar.");return}
+ show("lobby",false);show("game");renderGame(data);
+}
+$("startBtn").onclick=async()=>{
+ const players=publicState.players||{};if(Object.keys(players).filter(k=>!players[k].host).length<2){msg("lobbyMsg","Invita al menos a dos investigadores.");return}
+ const solution={suspect:suspects[Math.floor(Math.random()*6)],room:rooms[Math.floor(Math.random()*6)],item:items[Math.floor(Math.random()*6)]};
+ const all=shuffle([...suspects,...rooms,...items]);const hands={};const ids=Object.keys(players).filter(k=>!players[k].host);ids.forEach(id=>hands[id]=[]);
+ const remaining=all.filter(c=>!Object.values(solution).includes(c));remaining.forEach((c,i)=>hands[ids[i%ids.length]].push(c));
+ const start=ids[0],positions={};ids.forEach((id,i)=>positions[id]=0);
+ await roomRef.update({"public/status":"playing","public/turnOrder":ids,"public/turnIndex":0,"public/positions":positions,"public/hasRolled":false,"public/phase":"question","public/questionIndex":Math.floor(Math.random()*questions.length),"public/lastRoll":0,"public/clues":[],"public/winner":null,"secret":solution,"privateHands":hands,"log":["La investigación ha comenzado."]});
+};
+const cells=[
+"#############",
+"#..I...#..L.#",
+"#.....#.....#",
+"#.###...###.#",
+"#A....C....M#",
+"#.###...###.#",
+"#.....#.....#",
+"#..J...#..K.#",
+"#############"
+];
+const roomAt={I:0,L:1,A:2,J:3,M:4,K:5};
+const roomCoords=[[1,3],[1,10],[4,1],[7,3],[4,11],[7,10]];
+const startCoords=[ [2,2],[2,10],[6,2],[6,10],[4,6],[3,6],[5,6],[7,6] ];
+function coordToIndex(r,c){return r*13+c}
+function indexToCoord(i){return [Math.floor(i/13),i%13]}
+function isWalk(r,c){return r>=0&&r<9&&c>=0&&c<13&&cells[r][c]!="#"}
+function neighbors(i){const [r,c]=indexToCoord(i);return [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([a,b])=>isWalk(a,b)).map(([a,b])=>coordToIndex(a,b))}
+function bfs(start,max){const dist={[start]:0},q=[start];while(q.length){const n=q.shift();if(dist[n]>=max)continue;for(const v of neighbors(n))if(dist[v]===undefined){dist[v]=dist[n]+1;q.push(v)}}return dist}
+function renderMap(data){
+ const p=data.public,players=p.players||{},positions=p.positions||{},posBy={};Object.entries(positions).forEach(([id,pos])=>(posBy[pos]??=[]).push(id));
+ const map=$("map");map.innerHTML="";
+ for(let r=0;r<9;r++)for(let c=0;c<13;c++){const ch=cells[r][c],idx=coordToIndex(r,c),el=document.createElement("div");el.className="tile "+(ch==="#"?"wall":ch==="."?"path":ch==="C"?"center":"room");
+ if(roomAt[ch]!==undefined)el.textContent=rooms[roomAt[ch]];else if(ch==="C")el.textContent="🌱";else if(ch===".")el.textContent="";
+ (posBy[idx]||[]).forEach(id=>{const t=document.createElement("span");t.className="token";t.title=players[id]?.name||"";t.textContent=players[id]?.host?"👩‍🔬":(players[id]?.character||"🧑‍🔬");el.appendChild(t)});
+ if(reachable.includes(idx)){el.classList.add("selected");el.onclick=()=>moveTo(idx)}
+ map.appendChild(el)}
+}
+async function moveTo(dest){if(!isHost&&uid!==currentPlayer())return;const dist=bfs(publicState.positions[uid],rollValue);if(dist[dest]===undefined||dist[dest]>rollValue)return;await roomRef.child("requests/"+uid).set({action:"move",dest,nonce:Date.now()})}
+function currentPlayer(){return (publicState.turnOrder||[])[publicState.turnIndex||0]}
+function renderGame(data){
+ const p=data.public,players=p.players||{},ids=p.turnOrder||[],turn=currentPlayer(),isMine=uid===turn&& !isHost;
+ reachable=(p.phase==="chooseMove"&&isMine&&p.hasRolled)?Object.keys(bfs(p.positions?.[uid]??0,p.lastRoll)).map(Number):[];
+ $("turnText").textContent=players[turn]?.name?`Turno de ${players[turn].name}`:"Esperando turno";
+ $("playersList").innerHTML=Object.entries(players).filter(([id,x])=>!x.host).map(([id,x])=>`<div class="player ${id===turn?"active":""}">${safe(x.name)} ${id===turn?"· Turno actual":""}<br><span class="muted">Casilla ${p.positions?.[id]??"—"}</span></div>`).join("");
+ myHand=data.privateHands?.[uid]||[];$("myCards").innerHTML=myHand.length?myHand.map(c=>`<div class="card">${safe(c)}</div>`).join(""):"Tus cartas aparecerán aquí al comenzar.";
+ $("clues").innerHTML=(p.clues||[]).map(c=>`<div class="card">${safe(c)}</div>`).join("")||"Todavía no hay pistas públicas.";
+ $("feed").innerHTML=(data.log||[]).slice(-10).reverse().map(x=>`<div class="card">${safe(x)}</div>`).join("");
+ const host=data.secret||{};$("hostPanel").innerHTML=isHost?`<b>Solución secreta:</b><div class="card">${safe(host.suspect||"—")}<br>${safe(host.room||"—")}<br>${safe(host.item||"—")}</div><p>Estado: ${safe(p.phase||"")}</p><p>Acciones: supervisa turnos, preguntas y teorías desde este panel.</p>`:"La Maestra de la Ciencia supervisa la partida.";
+ renderMap(data);
+ const q=questions[p.questionIndex||0];$("questionText").textContent=isMine&&!p.hasRolled? q[0]:"La pregunta del turno se muestra al investigador activo.";
+ $("answers").innerHTML=isMine&&!p.hasRolled?shuffle([q[1],q[2],q[3]]).map(a=>`<button class="answer">${safe(a)}</button>`).join(""):"";
+ [...$("answers").querySelectorAll("button")].forEach(b=>b.onclick=()=>submitAnswer(b.textContent,q[4]));
+ $("questionFeedback").textContent=p.phase==="move"?"Respuesta correcta. Ya puedes tirar el dado.":p.phase==="failed"?"Respuesta incorrecta: turno perdido.":"";
+ show("movementBox",p.phase==="move"&&isMine);$("rollBtn").disabled=!!p.hasRolled;$("diceFace").textContent=p.lastRoll?"🎲 "+p.lastRoll:"🎲";
+ $("moveInfo").textContent=p.lastRoll?`Avanza hasta ${p.lastRoll} casillas.`:"";
+ const loc=roomCoords.findIndex(([r,c])=>coordToIndex(r,c)===p.positions?.[uid]);
+ show("suggestBox",isMine&&loc>=0&&p.phase==="suggest");
+ show("accuseBox",isMine&&p.phase!=="ended");
+ if(isHost){$("hostStatus").textContent=p.winner?`Ganó ${players[p.winner]?.name||"un investigador"}`:"Supervisando turnos y movimientos";}
+}
+async function submitAnswer(answer,correct){await roomRef.child("requests/"+uid).set({action:"answer",answer,correct,nonce:Date.now()})}
+$("rollBtn").onclick=async()=>{if(publicState.hasRolled)return;await roomRef.child("requests/"+uid).set({action:"roll",nonce:Date.now()})};
+function fillSelect(id,arr){$(id).innerHTML=arr.map(x=>`<option>${safe(x)}</option>`).join("")}
+fillSelect("suspectPick",suspects);fillSelect("itemPick",items);fillSelect("accuseSuspect",suspects);fillSelect("accuseRoom",rooms);fillSelect("accuseItem",items);
+$("suggestBtn").onclick=()=>roomRef.child("requests/"+uid).set({action:"suggest",suspect:$("suspectPick").value,item:$("itemPick").value,nonce:Date.now()});
+$("accuseBtn").onclick=()=>roomRef.child("requests/"+uid).set({action:"accuse",suspect:$("accuseSuspect").value,room:$("accuseRoom").value,item:$("accuseItem").value,nonce:Date.now()});
+function addLog(data,t){const log=data.log||[];log.push(t);return log.slice(-40)}
+async function processRequests(data){
+ if(!isHost||hostBusy||data.public?.status!=="playing")return;hostBusy=true;
+ try{
+ const p=data.public,reqs=data.requests||{},turn=currentPlayer(),req=reqs[turn];if(!req||!req.nonce||data.processed?.[turn]===req.nonce)return;
+ const patch={},log=(data.log||[]).slice(),players=p.players||{},ids=p.turnOrder||[],idx=p.turnIndex||0,solution=data.secret;
+ const next=()=>{patch["public/turnIndex"]=(idx+1)%ids.length;patch["public/hasRolled"]=false;patch["public/phase"]="question";patch["public/questionIndex"]=Math.floor(Math.random()*questions.length);patch["public/lastRoll"]=0};
+ if(req.action==="answer"&&p.phase==="question"){
+  if(req.answer===req.correct){patch["public/phase"]="move";log.push(`${players[turn]?.name} respondió correctamente y puede tirar el dado.`)}
+  else{log.push(`${players[turn]?.name} falló la pregunta y perdió su turno.`);next()}
+ }else if(req.action==="roll"&&p.phase==="move"&&!p.hasRolled){
+  const n=1+Math.floor(Math.random()*6);patch["public/lastRoll"]=n;patch["public/hasRolled"]=true;patch["public/phase"]="chooseMove";log.push(`${players[turn]?.name} obtuvo ${n} en el dado.`)
+ }else if(req.action==="move"&&p.phase==="chooseMove"&&p.hasRolled){
+  const from=p.positions[turn],dest=req.dest,d=bfs(from,p.lastRoll);if(d[dest]!==undefined&&d[dest]<=p.lastRoll){
+   patch[`public/positions/${turn}`]=dest;const r= Math.floor(dest/13),c=dest%13;const roomIndex=roomCoords.findIndex(([a,b])=>a===r&&b===c);
+   if(roomIndex>=0){patch["public/phase"]="suggest";log.push(`${players[turn]?.name} llegó a ${rooms[roomIndex]}. Puede presentar una teoría.`)}
+   else{log.push(`${players[turn]?.name} terminó su movimiento.`);next()}
+  }
+ }else if(req.action==="suggest"&&p.phase==="suggest"){
+  const here=p.positions[turn],ri=roomCoords.findIndex(([r,c])=>coordToIndex(r,c)===here),room=rooms[ri];const hand=data.privateHands||{};
+  const matching=ids.filter(id=>id!==turn).map(id=>({id,cards:hand[id]||[]})).find(x=>x.cards.includes(req.suspect)||x.cards.includes(room)||x.cards.includes(req.item));
+  if(matching){const card=matching.cards.find(c=>[req.suspect,room,req.item].includes(c));patch[`results/${turn}`]={message:`${players[matching.id]?.name} tiene una carta que contradice tu teoría.`,card};log.push(`${players[turn]?.name} presentó una teoría; otro investigador pudo refutarla.`)}
+  else{patch[`results/${turn}`]={message:"Nadie pudo refutar tu teoría.",card:null};patch["public/clues"]=[...(p.clues||[]),`Nadie refutó: ${req.suspect} · ${room} · ${req.item}`];log.push("Una teoría no pudo ser refutada.")}
+  log.push(`${players[turn]?.name} terminó su turno.`);next()
+ }else if(req.action==="accuse"){
+  if(req.suspect===solution.suspect&&req.room===solution.room&&req.item===solution.item){patch["public/winner"]=turn;patch["public/phase"]="ended";patch["public/status"]="ended";log.push(`${players[turn]?.name} resolvió el misterio.`)}
+  else{patch[`public/eliminated/${turn}`]=true;patch[`results/${turn}`]={message:"La acusación no fue correcta. Ya no puedes acusar de nuevo.",card:null};log.push(`${players[turn]?.name} hizo una acusación incorrecta.`);next()}
+ }
+ patch.log=log.slice(-40);patch[`processed/${turn}`]=req.nonce;await roomRef.update(patch);await roomRef.child("requests/"+turn).remove();
+ }catch(e){console.error(e)}finally{hostBusy=false}
+}
+function setupHostProcessor(){if(!isHost||hostListenerStarted)return;hostListenerStarted=true;roomRef.child("requests").on("value",async s=>{const data=await roomRef.get();if(data.exists())processRequests(data.val())})}
+const oldRender=render;render=function(data){oldRender(data);if(isHost&&data.public?.status==="playing")setupHostProcessor();if(data.public?.status==="ended")$("turnText").textContent="¡Misterio resuelto! Ganador: "+(data.public.players?.[data.public.winner]?.name||"Investigador")};
+</script>
+</body>
+</html>
